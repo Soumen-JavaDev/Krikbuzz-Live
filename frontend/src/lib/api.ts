@@ -6,6 +6,16 @@ import type {
   SignupPayload,
   User,
 } from '../types/auth';
+import type {
+  AdminStatusResponse,
+  AskResponse,
+  BallsResponse,
+  ChatMessage,
+  LeaderboardEntry,
+  MatchSummary,
+  PredictionRecord,
+  PredictionRequest,
+} from '../types/match';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
 
@@ -52,6 +62,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  // === Day 1 Implemented Endpoints ===
   health(): Promise<HealthResponse> {
     return request<HealthResponse>('/api/health');
   },
@@ -74,5 +85,51 @@ export const api = {
   },
   me(): Promise<User> {
     return request<User>('/api/auth/me');
+  },
+  adminStatus(): Promise<AdminStatusResponse> {
+    return request<AdminStatusResponse>('/api/admin/status');
+  },
+
+  // === AccioJob Contract Endpoints (Days 2–4 Backend) ===
+  async matches(): Promise<MatchSummary[]> {
+    const data = await request<MatchSummary[] | { matches: MatchSummary[] }>('/api/matches');
+    return Array.isArray(data) ? data : (data.matches ?? []);
+  },
+  match(matchId: string): Promise<MatchSummary> {
+    return request<MatchSummary>(`/api/matches/${encodeURIComponent(matchId)}`);
+  },
+  matchBalls(matchId: string, since = 0): Promise<BallsResponse> {
+    return request<BallsResponse>(
+      `/api/matches/${encodeURIComponent(matchId)}/balls?since=${encodeURIComponent(String(since))}`
+    );
+  },
+  submitPrediction(matchId: string, payload: PredictionRequest): Promise<PredictionRecord> {
+    return request<PredictionRecord>(`/api/matches/${encodeURIComponent(matchId)}/predictions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  async leaderboard(matchId: string): Promise<LeaderboardEntry[]> {
+    const data = await request<LeaderboardEntry[] | { leaderboard: LeaderboardEntry[] }>(
+      `/api/matches/${encodeURIComponent(matchId)}/leaderboard`
+    );
+    return Array.isArray(data) ? data : (data.leaderboard ?? []);
+  },
+  sendChat(matchId: string, text: string): Promise<ChatMessage> {
+    return request<ChatMessage>(`/api/matches/${encodeURIComponent(matchId)}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    });
+  },
+  askMatch(matchId: string, question: string): Promise<AskResponse> {
+    return request<AskResponse>(`/api/matches/${encodeURIComponent(matchId)}/ask`, {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    });
+  },
+  simulateBall(matchId: string): Promise<unknown> {
+    return request<unknown>(`/api/matches/${encodeURIComponent(matchId)}/simulate`, {
+      method: 'POST',
+    });
   },
 };
