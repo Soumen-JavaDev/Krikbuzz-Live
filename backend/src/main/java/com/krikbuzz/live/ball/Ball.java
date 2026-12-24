@@ -143,4 +143,8 @@ public class Ball {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public boolean isLegalBall() {
+        return extraType != ExtraType.WIDE && extraType != ExtraType.NO_BALL;
+    }
 }
