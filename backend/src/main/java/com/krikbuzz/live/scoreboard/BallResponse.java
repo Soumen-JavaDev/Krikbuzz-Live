@@ -18,6 +18,7 @@ public record BallResponse(
         int totalRuns,
         boolean wicket,
         DismissalType dismissalType,
+        String commentary,
         Instant createdAt
 ) {
     public static BallResponse from(Ball ball) {
@@ -33,6 +34,7 @@ public record BallResponse(
                 ball.getRuns() + ball.getExtras(),
                 ball.isWicket(),
                 ball.getDismissalType(),
+                ball.getCommentary(),
                 ball.getCreatedAt()
         );
     }

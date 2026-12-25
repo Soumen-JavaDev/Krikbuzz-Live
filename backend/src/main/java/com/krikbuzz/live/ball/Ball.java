@@ -59,6 +59,9 @@ public class Ball {
     @Column(name = "dismissal_type", length = 20)
     private DismissalType dismissalType;
 
+    @Column(length = 500)
+    private String commentary;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -138,6 +141,14 @@ public class Ball {
 
     public DismissalType getDismissalType() {
         return dismissalType;
+    }
+
+    public String getCommentary() {
+        return commentary;
+    }
+
+    public void setCommentary(String commentary) {
+        this.commentary = commentary;
     }
 
     public Instant getCreatedAt() {

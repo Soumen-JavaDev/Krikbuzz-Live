@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Activity, Lock, Radio, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Activity, Lock, Radio, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { buildWsUrl, formatBallLabel, formatOvers, formatRunRate, splitMatchTeams } from '../lib/cricket';
@@ -10,6 +10,11 @@ export function DashboardPage() {
   const [healthStatus, setHealthStatus] = useState<'loading' | 'ok' | 'error'>('loading');
   const [match, setMatch] = useState<MatchSummary | null>(null);
   const [balls, setBalls] = useState<BallEvent[]>([]);
+  const [commentary, setCommentary] = useState<string | null>(null);
+  const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const [connection, setConnection] = useState<'connecting' | 'live' | 'reconnecting' | 'disconnected'>('connecting');
   const lastSequence = useRef(0);
   const socketRef = useRef<WebSocket | null>(null);
@@ -48,6 +53,8 @@ export function DashboardPage() {
             replay.balls.forEach((ball) => merged.set(ball.seq, ball));
             return Array.from(merged.values()).sort((a, b) => a.seq - b.seq).slice(-30);
           });
+          const latestCommentary = [...replay.balls].reverse().find((ball) => ball.commentary)?.commentary;
+          if (latestCommentary) setCommentary(latestCommentary);
           lastSequence.current = Math.max(lastSequence.current, replay.balls.at(-1)?.seq ?? 0);
         }
       } catch {
@@ -66,6 +73,14 @@ export function DashboardPage() {
       socket.onmessage = (event) => {
         try {
           const ball = JSON.parse(event.data) as BallEvent;
+          if (ball.type === 'commentary') {
+            setCommentary(ball.commentary ?? null);
+            setBalls((current) => current.map((item) => (
+              item.seq === ball.seq ? { ...item, commentary: ball.commentary } : item
+            )));
+            return;
+          }
+          if (ball.type && ball.type !== 'ball') return;
           if (!ball.seq || ball.seq <= lastSequence.current) return;
           lastSequence.current = ball.seq;
           setBalls((current) => [...current.filter((item) => item.seq !== ball.seq), ball].slice(-30));
@@ -117,6 +132,24 @@ export function DashboardPage() {
 
   const simulate = async () => {
     await api.simulateBall('demo');
+  };
+
+  const askMatch = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmedQuestion = question.trim();
+    if (!trimmedQuestion || asking) return;
+
+    setAsking(true);
+    setAskError(null);
+    setAnswer(null);
+    try {
+      const response = await api.askMatch('demo', trimmedQuestion);
+      setAnswer(response.answer);
+    } catch (error) {
+      setAskError(error instanceof Error ? error.message : 'Unable to answer right now.');
+    } finally {
+      setAsking(false);
+    }
   };
 
   return (
@@ -273,6 +306,46 @@ export function DashboardPage() {
             ))}
           </div>
         </aside>
+      </section>
+
+      <section className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">AI commentary</h2>
+          </div>
+          <p className="mt-3 min-h-12 text-sm leading-relaxed text-slate-200" aria-live="polite">
+            {commentary ?? 'Commentary appears after a boundary, wicket, or completed over when Gemini is configured.'}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">Ask the Match</h2>
+          </div>
+          <form className="mt-3 flex gap-2" onSubmit={(event) => void askMatch(event)}>
+            <label className="sr-only" htmlFor="match-question">Question about the match</label>
+            <input
+              id="match-question"
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              maxLength={300}
+              placeholder="Ask about the current score..."
+              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={asking || !question.trim()}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              {asking ? 'Thinking' : 'Ask'}
+            </button>
+          </form>
+          {answer && <p className="mt-3 text-sm leading-relaxed text-slate-200" aria-live="polite">{answer}</p>}
+          {askError && <p className="mt-3 text-sm text-rose-300" role="alert">{askError}</p>}
+        </div>
       </section>
     </main>
   );

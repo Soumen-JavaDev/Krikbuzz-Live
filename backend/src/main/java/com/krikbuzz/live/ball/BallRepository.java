@@ -19,4 +19,8 @@ public interface BallRepository extends JpaRepository<Ball, UUID> {
     );
 
     Optional<Ball> findTopByMatchIdOrderBySeqDesc(String matchId);
+
+    List<Ball> findTop12ByMatchIdOrderBySeqDesc(String matchId);
+
+    Optional<Ball> findByMatchIdAndSeq(String matchId, int seq);
 }

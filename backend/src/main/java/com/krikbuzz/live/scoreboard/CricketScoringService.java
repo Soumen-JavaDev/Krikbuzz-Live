@@ -1,5 +1,6 @@
 package com.krikbuzz.live.scoreboard;
 
+import com.krikbuzz.live.ai.BallCommentaryEvent;
 import com.krikbuzz.live.ball.Ball;
 import com.krikbuzz.live.ball.BallRepository;
 import com.krikbuzz.live.ball.DismissalType;
@@ -9,6 +10,7 @@ import com.krikbuzz.live.match.Match;
 import com.krikbuzz.live.match.MatchRepository;
 import com.krikbuzz.live.match.MatchStatus;
 import com.krikbuzz.live.websocket.LiveBallHub;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,15 +25,18 @@ public class CricketScoringService {
     private final MatchRepository matchRepository;
     private final BallRepository ballRepository;
     private final LiveBallHub liveBallHub;
+    private final ApplicationEventPublisher eventPublisher;
 
     public CricketScoringService(
             MatchRepository matchRepository,
             BallRepository ballRepository,
-            LiveBallHub liveBallHub
+            LiveBallHub liveBallHub,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.matchRepository = matchRepository;
         this.ballRepository = ballRepository;
         this.liveBallHub = liveBallHub;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -82,7 +87,26 @@ public class CricketScoringService {
 
         BallResponse response = BallResponse.from(ball);
         liveBallHub.broadcast(matchId, response);
+        if (isCommentaryWorthy(response)) {
+            eventPublisher.publishEvent(new BallCommentaryEvent(
+                    matchId,
+                    match.getName(),
+                    match.getCurrentInnings(),
+                    match.getTotalRuns(),
+                    match.getTotalWickets(),
+                    match.getLegalBalls(),
+                    response
+            ));
+        }
         return response;
+    }
+
+    private boolean isCommentaryWorthy(BallResponse ball) {
+        return ball.wicket()
+                || ball.totalRuns() >= 4
+                || (ball.extraType() != ExtraType.WIDE
+                && ball.extraType() != ExtraType.NO_BALL
+                && ball.ballNumber() == BALLS_PER_OVER);
     }
 
     private void advanceInningsIfComplete(Match match) {

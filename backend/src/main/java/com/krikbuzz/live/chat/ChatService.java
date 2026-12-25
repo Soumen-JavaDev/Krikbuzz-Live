@@ -1,29 +1,33 @@
 package com.krikbuzz.live.chat;
 
+import com.krikbuzz.live.ai.ChatModerationService;
 import com.krikbuzz.live.exception.ApiException;
 import com.krikbuzz.live.match.MatchRepository;
 import com.krikbuzz.live.security.UserPrincipal;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class ChatService {
     private final MatchRepository matchRepository;
     private final ChatMessageRepository chatRepository;
+    private final ChatModerationService moderationService;
     private final ConcurrentHashMap<String, Deque<Long>> activity = new ConcurrentHashMap<>();
 
-    public ChatService(MatchRepository matchRepository, ChatMessageRepository chatRepository) {
+    public ChatService(
+            MatchRepository matchRepository,
+            ChatMessageRepository chatRepository,
+            ChatModerationService moderationService
+    ) {
         this.matchRepository = matchRepository;
         this.chatRepository = chatRepository;
+        this.moderationService = moderationService;
     }
 
-    @Transactional
     public ChatMessageResponse send(String matchId, ChatRequest request, UserPrincipal principal) {
         if (!matchRepository.existsById(matchId)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Match not found");
@@ -36,8 +40,7 @@ public class ChatService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Chat message must not exceed 500 characters");
         }
 
-        String normalized = text.toLowerCase(Locale.ROOT);
-        if (normalized.matches(".*(hate|abuse|spam|idiot|scam).*")) {
+        if (!moderationService.isAllowed(text)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Message blocked by moderation");
         }
 

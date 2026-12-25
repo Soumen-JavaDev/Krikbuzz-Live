@@ -2,6 +2,7 @@ package com.krikbuzz.live.websocket;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.krikbuzz.live.ai.CommentaryResponse;
 import com.krikbuzz.live.ball.BallRepository;
 import com.krikbuzz.live.scoreboard.BallResponse;
 import org.springframework.stereotype.Component;
@@ -59,6 +60,14 @@ public class LiveBallHub extends TextWebSocketHandler {
     }
 
     public void broadcast(String matchId, BallResponse response) {
+        broadcastEvent(matchId, response);
+    }
+
+    public void broadcastCommentary(String matchId, CommentaryResponse response) {
+        broadcastEvent(matchId, response);
+    }
+
+    private void broadcastEvent(String matchId, Object response) {
         synchronized (replayLock) {
             for (Map.Entry<String, WebSocketSession> entry : new LinkedHashMap<>(sessions).entrySet()) {
                 WebSocketSession session = entry.getValue();
@@ -73,7 +82,7 @@ public class LiveBallHub extends TextWebSocketHandler {
         }
     }
 
-    private void send(WebSocketSession session, BallResponse response) {
+    private void send(WebSocketSession session, Object response) {
         if (!session.isOpen()) {
             sessions.remove(session.getId());
             return;

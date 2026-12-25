@@ -135,7 +135,7 @@ export function LandingPage() {
 
       <section className="mt-12 flex items-center justify-center gap-2 text-xs text-slate-500">
         <ShieldCheck className="h-4 w-4 text-emerald-500/70" aria-hidden="true" />
-        <span>Day 1 Foundation active: PostgreSQL + Flyway + BCrypt + HttpOnly JWT Auth</span>
+        <span>Live scoring, moderated chat, and grounded Gemini match insights</span>
       </section>
     </main>
   );

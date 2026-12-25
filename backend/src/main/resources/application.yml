@@ -48,3 +48,7 @@ app:
     name: ${ADMIN_BOOTSTRAP_NAME:Krikbuzz Admin}
     email: ${ADMIN_BOOTSTRAP_EMAIL:}
     password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+  ai:
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.5-flash}
