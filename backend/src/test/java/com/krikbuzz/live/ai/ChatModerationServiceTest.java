@@ -22,6 +22,11 @@ class ChatModerationServiceTest {
     }
 
     @Test
+    void localFallbackDoesNotBlockWordsThatOnlyContainAKeywordAsASubstring() {
+        assertThat(moderationService.isAllowed("Whatever happens, support the team!")).isTrue();
+    }
+
+    @Test
     void usesGeminiVerdictWhenConfigured() {
         when(geminiClient.isConfigured()).thenReturn(true);
         when(geminiClient.generateText(

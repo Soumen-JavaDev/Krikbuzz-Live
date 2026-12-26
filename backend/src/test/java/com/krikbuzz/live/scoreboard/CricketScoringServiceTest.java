@@ -135,4 +135,33 @@ class CricketScoringServiceTest {
         assertThat(match.getTotalWickets()).isZero();
         assertThat(match.getLegalBalls()).isZero();
     }
+
+    @Test
+    void marksNonDemoMatchCompletedAfterSecondInningsEnds() {
+        for (int ball = 0; ball < 20; ball++) {
+            scoringService.recordDelivery(
+                    "score-service-test",
+                    new DeliveryRequest(0, 0, ExtraType.NONE, true, DismissalType.BOWLED)
+            );
+        }
+
+        Match match = matchRepository.findById("score-service-test").orElseThrow();
+        assertThat(match.getStatus()).isEqualTo(MatchStatus.COMPLETED);
+    }
+
+    @Test
+    void loopsDemoMatchIntoNextCycleAfterSecondInningsEnds() {
+        matchRepository.saveAndFlush(new Match("demo", "India vs Australia", MatchStatus.LIVE));
+        for (int ball = 0; ball < 20; ball++) {
+            scoringService.recordDelivery(
+                    "demo",
+                    new DeliveryRequest(0, 0, ExtraType.NONE, true, DismissalType.BOWLED)
+            );
+        }
+
+        Match match = matchRepository.findById("demo").orElseThrow();
+        assertThat(match.getStatus()).isEqualTo(MatchStatus.LIVE);
+        assertThat(match.getCycle()).isEqualTo(2);
+        assertThat(match.getCurrentInnings()).isEqualTo(1);
+    }
 }

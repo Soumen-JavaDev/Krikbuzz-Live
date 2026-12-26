@@ -1,6 +1,7 @@
 package com.krikbuzz.live.scoreboard;
 
 import com.krikbuzz.live.ai.BallCommentaryEvent;
+import com.krikbuzz.live.ai.InningsCompletedEvent;
 import com.krikbuzz.live.ball.Ball;
 import com.krikbuzz.live.ball.BallRepository;
 import com.krikbuzz.live.ball.DismissalType;
@@ -9,7 +10,8 @@ import com.krikbuzz.live.exception.ApiException;
 import com.krikbuzz.live.match.Match;
 import com.krikbuzz.live.match.MatchRepository;
 import com.krikbuzz.live.match.MatchStatus;
-import com.krikbuzz.live.websocket.LiveBallHub;
+import com.krikbuzz.live.prediction.PredictionService;
+import com.krikbuzz.live.websocket.BallRecordedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,25 +20,26 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CricketScoringService {
 
+    public static final String DEMO_MATCH_ID = "demo";
     private static final int BALLS_PER_OVER = 6;
     private static final int OVERS_PER_INNINGS = 20;
     private static final int WICKETS_PER_INNINGS = 10;
 
     private final MatchRepository matchRepository;
     private final BallRepository ballRepository;
-    private final LiveBallHub liveBallHub;
     private final ApplicationEventPublisher eventPublisher;
+    private final PredictionService predictionService;
 
     public CricketScoringService(
             MatchRepository matchRepository,
             BallRepository ballRepository,
-            LiveBallHub liveBallHub,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            PredictionService predictionService
     ) {
         this.matchRepository = matchRepository;
         this.ballRepository = ballRepository;
-        this.liveBallHub = liveBallHub;
         this.eventPublisher = eventPublisher;
+        this.predictionService = predictionService;
     }
 
     @Transactional
@@ -58,18 +61,23 @@ public class CricketScoringService {
         int overNumber = (nextLegalBall / BALLS_PER_OVER) + 1;
         int ballNumber = (nextLegalBall % BALLS_PER_OVER) + 1;
         boolean legal = extraType != ExtraType.WIDE && extraType != ExtraType.NO_BALL;
+        int deliveryCycle = match.getCycle();
+        int deliveryInnings = match.getCurrentInnings();
 
         Ball ball = new Ball(
                 matchId,
                 nextSeq,
-                match.getCurrentInnings(),
+                deliveryCycle,
+                deliveryInnings,
                 overNumber,
                 ballNumber,
                 request.runs(),
                 request.extras(),
                 extraType,
                 request.wicket(),
-                request.dismissalType()
+                request.dismissalType(),
+                request.batterName(),
+                request.bowlerName()
         );
 
         ballRepository.saveAndFlush(ball);
@@ -82,51 +90,80 @@ public class CricketScoringService {
             match.setLegalBalls(match.getLegalBalls() + 1);
         }
 
-        advanceInningsIfComplete(match);
-        matchRepository.save(match);
-
         BallResponse response = BallResponse.from(ball);
-        liveBallHub.broadcast(matchId, response);
-        if (isCommentaryWorthy(response)) {
-            eventPublisher.publishEvent(new BallCommentaryEvent(
+        boolean inningsEnded = advanceInningsIfComplete(match);
+        InningsCompletedEvent inningsCompletedEvent = null;
+        if (inningsEnded) {
+            inningsCompletedEvent = new InningsCompletedEvent(
                     matchId,
                     match.getName(),
-                    match.getCurrentInnings(),
-                    match.getTotalRuns(),
-                    match.getTotalWickets(),
-                    match.getLegalBalls(),
-                    response
-            ));
+                    deliveryCycle,
+                    deliveryInnings,
+                    match.getCurrentInnings() == 2 && match.getFirstInningsRuns() != null
+                            ? match.getFirstInningsRuns()
+                            : ballRunsBeforeReset(match, ball, deliveryCycle, deliveryInnings),
+                    match.getCurrentInnings() == 2 && match.getFirstInningsWickets() != null
+                            ? match.getFirstInningsWickets()
+                            : ballWicketsBeforeReset(match, ball, deliveryCycle, deliveryInnings),
+                    ballLegalBallsBeforeReset(matchId, deliveryCycle, deliveryInnings)
+            );
+        }
+        matchRepository.save(match);
+        predictionService.scoreCompletedOver(matchId, deliveryCycle, deliveryInnings, ball.getOverNumber());
+        eventPublisher.publishEvent(new BallRecordedEvent(matchId, response));
+        eventPublisher.publishEvent(new BallCommentaryEvent(matchId, response));
+        if (inningsCompletedEvent != null) {
+            eventPublisher.publishEvent(inningsCompletedEvent);
         }
         return response;
     }
 
-    private boolean isCommentaryWorthy(BallResponse ball) {
-        return ball.wicket()
-                || ball.totalRuns() >= 4
-                || (ball.extraType() != ExtraType.WIDE
-                && ball.extraType() != ExtraType.NO_BALL
-                && ball.ballNumber() == BALLS_PER_OVER);
+    private int ballRunsBeforeReset(Match match, Ball ball, int cycle, int innings) {
+        return ballRepository.findByMatchIdAndCycleAndInningsOrderBySeqAsc(match.getId(), cycle, innings).stream()
+                .mapToInt(b -> b.getRuns() + b.getExtras())
+                .sum();
     }
 
-    private void advanceInningsIfComplete(Match match) {
+    private int ballWicketsBeforeReset(Match match, Ball ball, int cycle, int innings) {
+        return (int) ballRepository.findByMatchIdAndCycleAndInningsOrderBySeqAsc(match.getId(), cycle, innings).stream()
+                .filter(Ball::isWicket)
+                .count();
+    }
+
+    private int ballLegalBallsBeforeReset(String matchId, int cycle, int innings) {
+        return (int) ballRepository.findByMatchIdAndCycleAndInningsOrderBySeqAsc(matchId, cycle, innings).stream()
+                .filter(Ball::isLegalBall)
+                .count();
+    }
+
+    private boolean advanceInningsIfComplete(Match match) {
         boolean allOut = match.getTotalWickets() >= WICKETS_PER_INNINGS;
         boolean oversComplete = match.getLegalBalls() >= OVERS_PER_INNINGS * BALLS_PER_OVER;
         if (!allOut && !oversComplete) {
-            return;
+            return false;
         }
 
         if (match.getCurrentInnings() == 1) {
+            match.setFirstInningsRuns(match.getTotalRuns());
+            match.setFirstInningsWickets(match.getTotalWickets());
             match.setCurrentInnings(2);
             match.setTotalRuns(0);
             match.setTotalWickets(0);
             match.setLegalBalls(0);
-        } else {
+        } else if (DEMO_MATCH_ID.equals(match.getId())) {
+            // The demo match loops forever so fans always see a live match, with a fresh cycle
+            // to avoid collisions with earlier loops' overs and predictions.
+            match.setCycle(match.getCycle() + 1);
             match.setCurrentInnings(1);
+            match.setFirstInningsRuns(null);
+            match.setFirstInningsWickets(null);
             match.setTotalRuns(0);
             match.setTotalWickets(0);
             match.setLegalBalls(0);
+        } else {
+            match.setStatus(MatchStatus.COMPLETED);
         }
+        return true;
     }
 
     private void validate(DeliveryRequest request) {

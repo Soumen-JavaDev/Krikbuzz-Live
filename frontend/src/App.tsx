@@ -11,7 +11,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <div className="min-h-screen bg-slate-950 text-slate-100">
+        <div className="min-h-screen bg-paper text-ink">
           <Navbar />
           <Routes>
             <Route path="/" element={<LandingPage />} />

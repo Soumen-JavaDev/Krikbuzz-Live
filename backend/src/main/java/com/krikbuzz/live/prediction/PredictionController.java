@@ -31,6 +31,14 @@ public class PredictionController {
         return predictionService.submit(id, request, principal);
     }
 
+    @GetMapping("/{id}/predictions")
+    public List<PredictionRecordResponse> myPredictions(
+            @PathVariable String id,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return predictionService.myPredictions(id, principal);
+    }
+
     @GetMapping("/{id}/leaderboard")
     public List<LeaderboardEntryResponse> leaderboard(@PathVariable String id) {
         return leaderboardService.leaderboard(id);

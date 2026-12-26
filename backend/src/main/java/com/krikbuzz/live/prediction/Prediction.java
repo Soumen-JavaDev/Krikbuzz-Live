@@ -19,6 +19,9 @@ public class Prediction {
     private UUID userId;
 
     @Column(nullable = false)
+    private int cycle;
+
+    @Column(nullable = false)
     private int innings;
 
     @Column(name = "over_number", nullable = false)
@@ -42,8 +45,13 @@ public class Prediction {
     }
 
     public Prediction(String matchId, UUID userId, int innings, int overNumber, PredictionBucket bucket) {
+        this(matchId, userId, 1, innings, overNumber, bucket);
+    }
+
+    public Prediction(String matchId, UUID userId, int cycle, int innings, int overNumber, PredictionBucket bucket) {
         this.matchId = matchId;
         this.userId = userId;
+        this.cycle = Math.max(1, cycle);
         this.innings = innings;
         this.overNumber = overNumber;
         this.bucket = bucket;
@@ -59,6 +67,7 @@ public class Prediction {
     public UUID getId() { return id; }
     public String getMatchId() { return matchId; }
     public UUID getUserId() { return userId; }
+    public int getCycle() { return cycle; }
     public int getInnings() { return innings; }
     public int getOverNumber() { return overNumber; }
     public PredictionBucket getBucket() { return bucket; }

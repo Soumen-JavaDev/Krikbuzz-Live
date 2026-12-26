@@ -3,9 +3,13 @@ package com.krikbuzz.live.websocket;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzz.live.ai.CommentaryResponse;
+import com.krikbuzz.live.ai.InningsSummaryResponse;
 import com.krikbuzz.live.ball.BallRepository;
 import com.krikbuzz.live.scoreboard.BallResponse;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -21,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class LiveBallHub extends TextWebSocketHandler {
 
     private final Object replayLock = new Object();
-    private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+    private final Map<String, SessionSubscription> sessions = new ConcurrentHashMap<>();
     private final BallRepository ballRepository;
     private final ObjectMapper objectMapper;
 
@@ -40,16 +44,19 @@ public class LiveBallHub extends TextWebSocketHandler {
         }
 
         synchronized (replayLock) {
-            sessions.put(session.getId(), session);
             int replayThrough = ballRepository.findTopByMatchIdOrderBySeqDesc(matchId)
                     .map(ball -> ball.getSeq())
                     .orElse(0);
+            int replayAfter = Math.min(since, replayThrough);
+            SessionSubscription subscription = new SessionSubscription(session, matchId, replayAfter);
+            sessions.put(session.getId(), subscription);
             for (BallResponse response : ballRepository
-                    .findByMatchIdAndSeqGreaterThanAndSeqLessThanEqualOrderBySeqAsc(matchId, since, replayThrough)
+                    .findByMatchIdAndSeqGreaterThanAndSeqLessThanEqualOrderBySeqAsc(
+                            matchId, replayAfter, replayThrough)
                     .stream()
                     .map(BallResponse::from)
                     .toList()) {
-                send(session, response);
+                sendBall(subscription, response);
             }
         }
     }
@@ -59,38 +66,75 @@ public class LiveBallHub extends TextWebSocketHandler {
         sessions.remove(session.getId());
     }
 
-    public void broadcast(String matchId, BallResponse response) {
-        broadcastEvent(matchId, response);
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onBallRecorded(BallRecordedEvent event) {
+        broadcastBall(event.matchId(), event.ball());
     }
 
     public void broadcastCommentary(String matchId, CommentaryResponse response) {
         broadcastEvent(matchId, response);
     }
 
-    private void broadcastEvent(String matchId, Object response) {
+    public void broadcastInningsSummary(String matchId, InningsSummaryResponse response) {
+        broadcastEvent(matchId, response);
+    }
+
+    @EventListener
+    public void onChatMessage(ChatMessageEvent event) {
+        broadcastEvent(event.matchId(), event);
+    }
+
+    public int connectedSessionCount(String matchId) {
+        return (int) sessions.values().stream()
+                .filter(s -> s.session().isOpen() && matchId.equals(s.matchId()))
+                .count();
+    }
+
+    private void broadcastBall(String matchId, BallResponse ball) {
         synchronized (replayLock) {
-            for (Map.Entry<String, WebSocketSession> entry : new LinkedHashMap<>(sessions).entrySet()) {
-                WebSocketSession session = entry.getValue();
-                if (!session.isOpen() || !matchId.equals(queryParameter(session.getUri(), "matchId"))) {
-                    if (!session.isOpen()) {
-                        sessions.remove(entry.getKey());
-                    }
-                    continue;
+            for (Map.Entry<String, SessionSubscription> entry : new LinkedHashMap<>(sessions).entrySet()) {
+                SessionSubscription subscription = entry.getValue();
+                if (!subscription.session().isOpen()) {
+                    sessions.remove(entry.getKey());
+                } else if (matchId.equals(subscription.matchId())) {
+                    sendBall(subscription, ball);
                 }
-                send(session, response);
             }
         }
     }
 
-    private void send(WebSocketSession session, Object response) {
+    private void sendBall(SessionSubscription subscription, BallResponse ball) {
+        if (ball.seq() <= subscription.lastSequence()) {
+            return;
+        }
+        if (send(subscription.session(), ball)) {
+            subscription.setLastSequence(ball.seq());
+        }
+    }
+
+    private void broadcastEvent(String matchId, Object response) {
+        synchronized (replayLock) {
+            for (Map.Entry<String, SessionSubscription> entry : new LinkedHashMap<>(sessions).entrySet()) {
+                SessionSubscription subscription = entry.getValue();
+                if (!subscription.session().isOpen()) {
+                    sessions.remove(entry.getKey());
+                } else if (matchId.equals(subscription.matchId())) {
+                    send(subscription.session(), response);
+                }
+            }
+        }
+    }
+
+    private boolean send(WebSocketSession session, Object response) {
         if (!session.isOpen()) {
             sessions.remove(session.getId());
-            return;
+            return false;
         }
         try {
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(response)));
+            return true;
         } catch (JsonProcessingException ex) {
-            throw new IllegalStateException("Unable to serialize ball event", ex);
+            throw new IllegalStateException("Unable to serialize event", ex);
         } catch (IOException ex) {
             sessions.remove(session.getId());
             try {
@@ -98,6 +142,7 @@ public class LiveBallHub extends TextWebSocketHandler {
             } catch (IOException ignored) {
                 // Session cleanup is best-effort.
             }
+            return false;
         }
     }
 
@@ -120,6 +165,34 @@ public class LiveBallHub extends TextWebSocketHandler {
             return Math.max(0, since);
         } catch (NumberFormatException ex) {
             return 0;
+        }
+    }
+
+    private static final class SessionSubscription {
+        private final WebSocketSession session;
+        private final String matchId;
+        private int lastSequence;
+
+        private SessionSubscription(WebSocketSession session, String matchId, int lastSequence) {
+            this.session = session;
+            this.matchId = matchId;
+            this.lastSequence = lastSequence;
+        }
+
+        private WebSocketSession session() {
+            return session;
+        }
+
+        private String matchId() {
+            return matchId;
+        }
+
+        private int lastSequence() {
+            return lastSequence;
+        }
+
+        private void setLastSequence(int lastSequence) {
+            this.lastSequence = lastSequence;
         }
     }
 }

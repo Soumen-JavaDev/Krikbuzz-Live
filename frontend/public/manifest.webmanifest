@@ -1,0 +1,17 @@
+{
+  "name": "Krikbuzz Live",
+  "short_name": "Krikbuzz",
+  "description": "Live cricket match centre with ball-by-ball WebSocket feed, predictions, chat, and grounded AI commentary.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#F4EFE4",
+  "theme_color": "#10241B",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

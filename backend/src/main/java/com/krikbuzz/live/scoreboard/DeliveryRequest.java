@@ -8,6 +8,17 @@ public record DeliveryRequest(
         int extras,
         ExtraType extraType,
         boolean wicket,
-        DismissalType dismissalType
+        DismissalType dismissalType,
+        String batterName,
+        String bowlerName
 ) {
+    public DeliveryRequest(
+            int runs,
+            int extras,
+            ExtraType extraType,
+            boolean wicket,
+            DismissalType dismissalType
+    ) {
+        this(runs, extras, extraType, wicket, dismissalType, null, null);
+    }
 }

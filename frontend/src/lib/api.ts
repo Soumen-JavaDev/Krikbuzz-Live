@@ -11,6 +11,8 @@ import type {
   AskResponse,
   BallsResponse,
   ChatMessage,
+  InningsScorecard,
+  InningsSummary,
   LeaderboardEntry,
   MatchSummary,
   PredictionRecord,
@@ -62,7 +64,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  // === Day 1 Implemented Endpoints ===
   health(): Promise<HealthResponse> {
     return request<HealthResponse>('/api/health');
   },
@@ -90,7 +91,6 @@ export const api = {
     return request<AdminStatusResponse>('/api/admin/status');
   },
 
-  // === AccioJob Contract Endpoints (Days 2–4 Backend) ===
   async matches(): Promise<MatchSummary[]> {
     const data = await request<MatchSummary[] | { matches: MatchSummary[] }>('/api/matches');
     return Array.isArray(data) ? data : (data.matches ?? []);
@@ -103,11 +103,20 @@ export const api = {
       `/api/matches/${encodeURIComponent(matchId)}/balls?since=${encodeURIComponent(String(since))}`
     );
   },
+  scorecard(matchId: string): Promise<InningsScorecard> {
+    return request<InningsScorecard>(`/api/matches/${encodeURIComponent(matchId)}/scorecard`);
+  },
+  summaries(matchId: string): Promise<InningsSummary[]> {
+    return request<InningsSummary[]>(`/api/matches/${encodeURIComponent(matchId)}/summaries`);
+  },
   submitPrediction(matchId: string, payload: PredictionRequest): Promise<PredictionRecord> {
     return request<PredictionRecord>(`/api/matches/${encodeURIComponent(matchId)}/predictions`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+  myPredictions(matchId: string): Promise<PredictionRecord[]> {
+    return request<PredictionRecord[]>(`/api/matches/${encodeURIComponent(matchId)}/predictions`);
   },
   async leaderboard(matchId: string): Promise<LeaderboardEntry[]> {
     const data = await request<LeaderboardEntry[] | { leaderboard: LeaderboardEntry[] }>(
@@ -120,6 +129,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ text }),
     });
+  },
+  chatMessages(matchId: string): Promise<ChatMessage[]> {
+    return request<ChatMessage[]>(`/api/matches/${encodeURIComponent(matchId)}/chat`);
   },
   askMatch(matchId: string, question: string): Promise<AskResponse> {
     return request<AskResponse>(`/api/matches/${encodeURIComponent(matchId)}/ask`, {

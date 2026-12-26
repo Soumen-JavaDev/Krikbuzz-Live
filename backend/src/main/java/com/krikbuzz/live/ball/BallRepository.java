@@ -10,7 +10,11 @@ public interface BallRepository extends JpaRepository<Ball, UUID> {
 
     List<Ball> findByMatchIdAndSeqGreaterThanOrderBySeqAsc(String matchId, int sinceSeq);
 
-    List<Ball> findByMatchIdAndInningsAndOverNumber(String matchId, int innings, int overNumber);
+    List<Ball> findByMatchIdAndCycleAndInningsAndOverNumber(String matchId, int cycle, int innings, int overNumber);
+
+    List<Ball> findByMatchIdAndCycleAndInningsOrderBySeqAsc(String matchId, int cycle, int innings);
+
+    List<Ball> findByMatchIdAndCycleOrderBySeqAsc(String matchId, int cycle);
 
     List<Ball> findByMatchIdAndSeqGreaterThanAndSeqLessThanEqualOrderBySeqAsc(
             String matchId,

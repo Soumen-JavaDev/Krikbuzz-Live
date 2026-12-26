@@ -9,6 +9,7 @@ import java.time.Instant;
 public record BallResponse(
         String type,
         int seq,
+        int cycle,
         int innings,
         int overNumber,
         int ballNumber,
@@ -18,13 +19,17 @@ public record BallResponse(
         int totalRuns,
         boolean wicket,
         DismissalType dismissalType,
+        String batterName,
+        String bowlerName,
         String commentary,
+        String commentarySource,
         Instant createdAt
 ) {
     public static BallResponse from(Ball ball) {
         return new BallResponse(
                 "ball",
                 ball.getSeq(),
+                ball.getCycle(),
                 ball.getInnings(),
                 ball.getOverNumber(),
                 ball.getBallNumber(),
@@ -34,7 +39,10 @@ public record BallResponse(
                 ball.getRuns() + ball.getExtras(),
                 ball.isWicket(),
                 ball.getDismissalType(),
+                ball.getBatterName(),
+                ball.getBowlerName(),
                 ball.getCommentary(),
+                ball.getCommentarySource(),
                 ball.getCreatedAt()
         );
     }

@@ -5,6 +5,8 @@ import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/matches")
 public class ChatController {
@@ -12,6 +14,11 @@ public class ChatController {
 
     public ChatController(ChatService chatService) {
         this.chatService = chatService;
+    }
+
+    @GetMapping("/{id}/chat")
+    public List<ChatMessageResponse> recentMessages(@PathVariable String id) {
+        return chatService.recentMessages(id);
     }
 
     @PostMapping("/{id}/chat")

@@ -16,12 +16,9 @@ public class ChatModerationService {
     }
 
     public boolean isAllowed(String text) {
-        String normalized = text.toLowerCase(Locale.ROOT);
-        if (normalized.matches(".*(hate|abuse|spam|idiot|scam).*")) {
-            return false;
-        }
         if (!geminiClient.isConfigured()) {
-            return true;
+            String normalized = text.toLowerCase(Locale.ROOT);
+            return !normalized.matches("(?s).*\\b(hate|abuse|spam|idiot|scam)\\b.*");
         }
 
         String verdict = geminiClient.generateText(

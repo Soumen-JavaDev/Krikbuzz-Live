@@ -25,6 +25,9 @@ public class Match {
     @Column(nullable = false, length = 20)
     private MatchStatus status;
 
+    @Column(nullable = false)
+    private int cycle;
+
     @Column(name = "current_innings", nullable = false)
     private int currentInnings;
 
@@ -37,6 +40,12 @@ public class Match {
     @Column(name = "legal_balls", nullable = false)
     private int legalBalls;
 
+    @Column(name = "first_innings_runs")
+    private Integer firstInningsRuns;
+
+    @Column(name = "first_innings_wickets")
+    private Integer firstInningsWickets;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -47,6 +56,7 @@ public class Match {
         this.id = id;
         this.name = name;
         this.status = status;
+        this.cycle = 1;
         this.currentInnings = 1;
         this.totalRuns = 0;
         this.totalWickets = 0;
@@ -80,12 +90,36 @@ public class Match {
         this.status = status;
     }
 
+    public int getCycle() {
+        return cycle;
+    }
+
+    public void setCycle(int cycle) {
+        this.cycle = cycle;
+    }
+
     public int getCurrentInnings() {
         return currentInnings;
     }
 
     public void setCurrentInnings(int currentInnings) {
         this.currentInnings = currentInnings;
+    }
+
+    public Integer getFirstInningsRuns() {
+        return firstInningsRuns;
+    }
+
+    public void setFirstInningsRuns(Integer firstInningsRuns) {
+        this.firstInningsRuns = firstInningsRuns;
+    }
+
+    public Integer getFirstInningsWickets() {
+        return firstInningsWickets;
+    }
+
+    public void setFirstInningsWickets(Integer firstInningsWickets) {
+        this.firstInningsWickets = firstInningsWickets;
     }
 
     public int getTotalRuns() {

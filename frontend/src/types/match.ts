@@ -8,16 +8,26 @@ export interface MatchSummary {
   teamA?: string;
   teamB?: string;
   status: MatchStatus;
+  cycle?: number;
   currentInnings: number;
   totalRuns: number;
   totalWickets: number;
   legalBalls: number;
+  firstInningsRuns?: number | null;
+  firstInningsWickets?: number | null;
+  currentOverStarted?: boolean;
+  currentBatter?: string | null;
+  currentBowler?: string | null;
+  fours?: number;
+  sixes?: number;
+  extrasTotal?: number;
   createdAt?: string;
 }
 
 export interface BallEvent {
-  type?: 'ball' | 'commentary' | 'chat';
+  type?: 'ball' | 'commentary' | 'chat' | 'innings_summary';
   seq: number;
+  cycle?: number;
   innings: number;
   overNumber: number;
   ballNumber: number;
@@ -27,12 +37,63 @@ export interface BallEvent {
   totalRuns: number;
   wicket: boolean;
   dismissalType?: string | null;
+  batterName?: string | null;
+  bowlerName?: string | null;
   commentary?: string | null;
+  commentarySource?: string | null;
+  source?: string | null;
   createdAt?: string;
 }
 
 export interface BallsResponse {
   balls: BallEvent[];
+}
+
+export interface BatterStat {
+  name: string;
+  runs: number;
+  ballsFaced: number;
+  fours: number;
+  sixes: number;
+  out: boolean;
+}
+
+export interface BowlerStat {
+  name: string;
+  wickets: number;
+  runsConceded: number;
+  legalBalls: number;
+}
+
+export interface InningsScorecard {
+  totalRuns: number;
+  totalWickets: number;
+  legalBalls: number;
+  fours: number;
+  sixes: number;
+  extrasTotal: number;
+  wides: number;
+  noBalls: number;
+  byes: number;
+  legByes: number;
+  batters: BatterStat[];
+  bowlers: BowlerStat[];
+  lastBatter?: string | null;
+  lastBowler?: string | null;
+}
+
+export interface InningsSummary {
+  type?: 'innings_summary';
+  id: string;
+  matchId: string;
+  cycle: number;
+  innings: number;
+  totalRuns: number;
+  totalWickets: number;
+  legalBalls: number;
+  highlights: string[];
+  source: string;
+  createdAt: string;
 }
 
 export type PredictionBucket = '0-5' | '6-10' | '11+';
@@ -71,6 +132,12 @@ export interface ChatMessage {
   text: string;
   createdAt: string;
   moderationStatus?: string;
+}
+
+export interface ChatEvent {
+  type: 'chat';
+  matchId: string;
+  message: ChatMessage;
 }
 
 export interface AskResponse {

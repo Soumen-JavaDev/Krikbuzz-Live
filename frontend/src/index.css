@@ -1,37 +1,41 @@
 @import "tailwindcss";
 
 @theme {
-  /* Typography */
-  --font-display: "Barlow Condensed", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  /* Editorial Pavilion Typography */
+  --font-display: "Barlow Condensed", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Core Brand & Broadcast Surfaces */
-  --color-void: #0b0d0f;
-  --color-surface: #121619;
-  --color-elevated: #181d22;
-  --color-input: #0e1114;
-  --color-line: #232a32;
-  --color-line-strong: #343f4a;
+  /* Pavilion Daylight Editorial Palette */
+  --color-paper: #f4efe4;
+  --color-paper-deep: #ebe3d3;
+  --color-sheet: #fffcf7;
+  --color-pitch: #10241b;
+  --color-pitch-soft: #1b382b;
+  --color-chalk: #f7f3ea;
+  --color-rule: #d8cfc0;
+  --color-rule-strong: #bfb39e;
 
   /* Text Hierarchy */
-  --color-ink-primary: #f3f5f7;
-  --color-ink-secondary: #9aa5b1;
-  --color-ink-muted: #65717e;
+  --color-ink: #13221b;
+  --color-ink-muted: #526058;
+  --color-ink-soft: #758078;
 
-  /* Sports Broadcast Accents */
-  --color-lime: #c8ff00;
-  --color-lime-hover: #d6ff3d;
-  --color-amber: #f59e0b;
-  --color-wicket: #ef4444;
-  --color-sky: #38bdf8;
-  --color-live: #22c55e;
+  /* Cricket Signal Accents */
+  --color-crimson: #b83227;
+  --color-crimson-deep: #8f231a;
+  --color-turf: #1d6b42;
+  --color-turf-deep: #155232;
+  --color-brass: #b98417;
+  --color-brass-soft: #f5e6c2;
+  --color-leather-tint: #f8e1de;
+  --color-turf-tint: #deefe5;
 }
 
 @layer base {
   html {
-    background-color: var(--color-void);
-    color: var(--color-ink-primary);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     overflow-x: hidden;
@@ -39,11 +43,15 @@
 
   body {
     overflow-x: hidden;
-    background-color: var(--color-void);
+    background-color: var(--color-paper);
+    background-image:
+      linear-gradient(to right, rgba(16, 36, 27, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(16, 36, 27, 0.025) 1px, transparent 1px);
+    background-size: 32px 32px;
   }
 
   *:focus-visible {
-    outline: 2px solid var(--color-lime);
+    outline: 2px solid var(--color-crimson);
     outline-offset: 2px;
   }
 
@@ -52,65 +60,76 @@
   }
 }
 
-/* Subtle broadcast pitch-grid texture (restrained, architectural) */
-.pitch-grid {
-  background-image:
-    linear-gradient(to right, rgba(200, 255, 0, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 48px 48px;
+.font-display {
+  font-family: var(--font-display);
 }
 
-.broadcast-crease {
+.sheet-card {
+  background-color: var(--color-sheet);
+  border: 1px solid var(--color-rule);
+  box-shadow: 0 1px 0 rgba(16, 36, 27, 0.08);
+}
+
+.ticket-edge {
+  background-image: radial-gradient(circle at 0 50%, var(--color-paper) 6px, transparent 6.5px),
+    radial-gradient(circle at 100% 50%, var(--color-paper) 6px, transparent 6.5px);
+}
+
+.pitch-stripes {
   background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 255, 255, 0.018),
-    rgba(255, 255, 255, 0.018) 1px,
-    transparent 1px,
-    transparent 12px
+    90deg,
+    rgba(255, 255, 255, 0.04) 0px,
+    rgba(255, 255, 255, 0.04) 24px,
+    transparent 24px,
+    transparent 48px
   );
 }
 
-/* Custom thin dark scrollbar */
+.seam-divider {
+  border-top: 1px dashed var(--color-rule-strong);
+}
+
+/* Scrollbar tuned to editorial paper */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--color-void);
+  background: var(--color-paper-deep);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-line-strong);
+  background: var(--color-rule-strong);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475563;
+  background: var(--color-ink-soft);
 }
 
 @keyframes pulse-live {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.88); }
+  50% { opacity: 0.45; transform: scale(0.84); }
 }
 
 .animate-live-dot {
-  animation: pulse-live 1.6s ease-in-out infinite;
+  animation: pulse-live 1.5s ease-in-out infinite;
 }
 
-@keyframes slide-in-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes ball-pop {
+  0% { opacity: 0; transform: scale(0.75) translateY(4px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-.animate-enter {
-  animation: slide-in-up 0.22s ease-out both;
+.animate-ball-pop {
+  animation: ball-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+@keyframes ticker-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }
 
-.skeleton {
-  background: linear-gradient(90deg, #161b20 25%, #20272f 50%, #161b20 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite linear;
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: ticker-marquee 30s linear infinite;
 }
