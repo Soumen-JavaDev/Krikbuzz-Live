@@ -103,10 +103,14 @@ public class InningsSummaryService {
         );
         MatchStatsCalculator.BatterStat topScorer = agg.topScorer();
         String h2 = topScorer != null
-                ? "Top scorer: %s with %d runs off %d balls (%d fours, %d sixes).".formatted(
-                topScorer.name(), topScorer.runs(), topScorer.ballsFaced(), topScorer.fours(), topScorer.sixes())
-                : "Total boundaries: %d fours and %d sixes with %d extras.".formatted(
-                agg.fours(), agg.sixes(), agg.extrasTotal());
+                ? "Top scorer: %s with %d runs off %d balls (%d four%s, %d six%s).".formatted(
+                topScorer.name(), topScorer.runs(), topScorer.ballsFaced(),
+                topScorer.fours(), topScorer.fours() == 1 ? "" : "s",
+                topScorer.sixes(), topScorer.sixes() == 1 ? "" : "es")
+                : "Total boundaries: %d four%s and %d six%s with %d extras.".formatted(
+                agg.fours(), agg.fours() == 1 ? "" : "s",
+                agg.sixes(), agg.sixes() == 1 ? "" : "es",
+                agg.extrasTotal());
         MatchStatsCalculator.BowlerStat topBowler = agg.topWicketTaker();
         String h3 = topBowler != null && topBowler.wickets() > 0
                 ? "Best bowler: %s took %d wicket%s conceding %d runs in %s overs.".formatted(

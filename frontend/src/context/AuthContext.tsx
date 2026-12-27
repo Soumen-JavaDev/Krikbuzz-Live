@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { ApiError, api } from '../lib/api';
+import { ApiError, api, setAuthToken } from '../lib/api';
 import type { LoginPayload, SignupPayload, User } from '../types/auth';
 
 interface AuthContextValue {
@@ -42,12 +42,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (payload: LoginPayload): Promise<User> => {
     const response = await api.login(payload);
+    setAuthToken(response.token);
     setUser(response.user);
     return response.user;
   }, []);
 
   const signup = useCallback(async (payload: SignupPayload): Promise<User> => {
     const response = await api.signup(payload);
+    setAuthToken(response.token);
     setUser(response.user);
     return response.user;
   }, []);
@@ -56,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.logout();
     } finally {
+      setAuthToken(null);
       setUser(null);
     }
   }, []);

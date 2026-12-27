@@ -21,6 +21,14 @@ import type {
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '';
 
+// In-memory JWT keeps auth working in strict Incognito / third-party-cookie-blocking
+// browsers without ever persisting tokens to localStorage.
+let authToken: string | null = null;
+
+export function setAuthToken(token: string | null) {
+  authToken = token;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: Record<string, string> | null;
@@ -37,6 +45,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
+  }
+  if (authToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${authToken}`);
   }
   headers.set('Accept', 'application/json');
 

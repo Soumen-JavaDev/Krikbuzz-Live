@@ -7,10 +7,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.stereotype.Service;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -62,12 +63,18 @@ public class GeminiClient {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI service is not configured");
         }
 
+        Map<String, Object> generationConfig = new HashMap<>();
+        generationConfig.put("temperature", 0.3);
+        generationConfig.put("maxOutputTokens", maxOutputTokens);
+        // Disable internal thinking tokens on Gemini 2.5 models so small token caps
+        // (e.g., moderation verdicts and one-line commentary) always return text cleanly.
+        if (properties.getModel() != null && properties.getModel().startsWith("gemini-2.5")) {
+            generationConfig.put("thinkingConfig", Map.of("thinkingBudget", 0));
+        }
+
         Map<String, Object> request = new HashMap<>();
         request.put("contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))));
-        request.put("generationConfig", Map.of(
-                "temperature", 0.3,
-                "maxOutputTokens", maxOutputTokens
-        ));
+        request.put("generationConfig", generationConfig);
         if (systemInstruction != null && !systemInstruction.isBlank()) {
             request.put("systemInstruction", Map.of(
                     "parts", List.of(Map.of("text", systemInstruction))
@@ -83,6 +90,12 @@ public class GeminiClient {
                     .body(request)
                     .retrieve()
                     .body(JsonNode.class);
+        } catch (RestClientResponseException exception) {
+            LOGGER.warn("Gemini HTTP {} for model {}: {}",
+                    exception.getStatusCode().value(),
+                    properties.getModel(),
+                    summarizeErrorBody(exception.getResponseBodyAsString()));
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI provider request failed");
         } catch (RestClientException exception) {
             LOGGER.warn("Gemini request failed for model {}", properties.getModel(), exception);
             throw new ApiException(HttpStatus.BAD_GATEWAY, "AI provider request failed");
@@ -95,5 +108,13 @@ public class GeminiClient {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "AI provider returned no usable response");
         }
         return text.asText().trim();
+    }
+
+    private String summarizeErrorBody(String body) {
+        if (body == null || body.isBlank()) {
+            return "(empty)";
+        }
+        String singleLine = body.replaceAll("\\s+", " ").trim();
+        return singleLine.length() > 240 ? singleLine.substring(0, 237) + "..." : singleLine;
     }
 }

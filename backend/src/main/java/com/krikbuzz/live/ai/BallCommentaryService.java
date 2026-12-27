@@ -16,10 +16,12 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class BallCommentaryService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BallCommentaryService.class);
+    private static final long FAILURE_COOLDOWN_MS = 60_000L;
 
     private final GeminiClient geminiClient;
     private final BallRepository ballRepository;
     private final LiveBallHub liveBallHub;
+    private volatile long geminiCooldownUntil = 0L;
 
     public BallCommentaryService(
             GeminiClient geminiClient,
@@ -38,7 +40,7 @@ public class BallCommentaryService {
         String commentary = buildFactualFallback(b);
         String source = "FALLBACK";
 
-        if (geminiClient.isConfigured()) {
+        if (geminiClient.isConfigured() && System.currentTimeMillis() >= geminiCooldownUntil) {
             String prompt = """
                     Delivery sequence: %d
                     Over and ball: %d.%d
@@ -67,14 +69,15 @@ public class BallCommentaryService {
                         Do not invent any extra player names, scores, match context, or future outcomes.
                         """,
                         prompt,
-                        60
+                        80
                 );
                 if (generated != null && !generated.isBlank()) {
                     commentary = generated.length() > 490 ? generated.substring(0, 487) + "..." : generated;
                     source = "AI";
                 }
             } catch (RuntimeException exception) {
-                LOGGER.warn("Gemini commentary unavailable for match {} ball {}; using grounded fallback",
+                geminiCooldownUntil = System.currentTimeMillis() + FAILURE_COOLDOWN_MS;
+                LOGGER.warn("Gemini commentary unavailable for match {} ball {}; backing off 60s and using grounded fallback",
                         event.matchId(), b.seq());
             }
         }

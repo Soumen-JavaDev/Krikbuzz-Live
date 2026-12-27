@@ -32,7 +32,7 @@ class ChatModerationServiceTest {
         when(geminiClient.generateText(
                 org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.eq("What a great over!"),
-                org.mockito.ArgumentMatchers.eq(8)
+                org.mockito.ArgumentMatchers.eq(16)
         )).thenReturn("APPROVED");
 
         assertThat(moderationService.isAllowed("What a great over!")).isTrue();
@@ -44,11 +44,24 @@ class ChatModerationServiceTest {
         when(geminiClient.generateText(
                 org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.eq(8)
+                org.mockito.ArgumentMatchers.eq(16)
         )).thenReturn("probably okay");
 
         assertThatThrownBy(() -> moderationService.isAllowed("A match comment"))
                 .isInstanceOf(ApiException.class)
                 .hasMessage("AI moderation returned an invalid verdict");
+    }
+
+    @Test
+    void fallsBackToLocalFilterWhenGeminiProviderFails() {
+        when(geminiClient.isConfigured()).thenReturn(true);
+        when(geminiClient.generateText(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.eq(16)
+        )).thenThrow(new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "AI provider request failed"));
+
+        assertThat(moderationService.isAllowed("Great bowling spell!")).isTrue();
+        assertThat(moderationService.isAllowed("you are an idiot spam")).isFalse();
     }
 }

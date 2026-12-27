@@ -1,88 +1,140 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a mobile-first, real-time cricket match centre built with **React 19 + TypeScript + Tailwind v4**, **Spring Boot 3.4 (Java 21)**, **PostgreSQL + Flyway**, native **WebSockets**, and **Google Gemini AI**.
+A mobile-first, real-time cricket match centre with **sequence-guaranteed WebSocket replay**, **over predictions & leaderboard**, **rate-limited moderated fan chat**, and **database-grounded AI commentary, innings summaries & Q&A**.
 
-Designed with a **Pavilion Editorial** aesthetic (warm paper canvas, deep pitch-green masthead, leather-ball crimson & brass trophy accents, condensed tabular scoreboard numerals, and a sticky mobile bottom dock).
-
-The `demo` match (`India vs Australia`) is auto-created at startup and driven forever by the server ball simulator (one delivery every 3 seconds, looping across cycles so overs and predictions never collide).
+Designed with a **Pavilion Editorial** aesthetic (warm daylight broadsheet canvas, deep pitch-green masthead, leather-ball crimson & brass accents, tabular condensed numerals, and a sticky mobile bottom dock).
 
 ---
 
-## Run with Docker Compose
+## Live Deployment
 
-1. Copy `.env.example` to `.env` and replace the development JWT and database secrets.
-2. Start the full stack:
+| Service | URL |
+| --- | --- |
+| **Frontend (Vercel)** | https://krikbuzz-live-soumen13.vercel.app/ |
+| **Backend API & WS (Render)** | https://krikbuzz-live-backend-7fst.onrender.com |
+| **Health Check** | https://krikbuzz-live-backend-7fst.onrender.com/api/health |
+| **Live WebSocket** | `wss://krikbuzz-live-backend-7fst.onrender.com/ws?matchId=demo&since=0` |
 
+> Note: Render free tier services may take ~30–60s to wake on the first cold request. Once warm, the `demo` match (`India vs Australia`) records one ball every 3 seconds, looping forever across match cycles.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for system diagrams, ER schema, reconnect replay flow, trade-offs, and the 100k-fan scaling plan.
+
+---
+
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4, React Router 7, Lucide Icons, PWA Service Worker
+- **Backend:** Java 21, Spring Boot 3.4.5, Spring Security (JJWT HS256), Spring Data JPA, Native WebSockets
+- **Database:** PostgreSQL 16 with Flyway migrations (`V1`–`V4`) — H2 PostgreSQL mode for tests
+- **AI:** Google Gemini REST API (`gemini-2.5-flash`) with strict grounding & deterministic fallbacks
+- **Infra:** Docker Compose, Nginx reverse proxy, Vercel (frontend), Render (backend + Postgres)
+
+---
+
+## Test Logins & Roles
+
+- **Public Fan Account:** Sign up directly on `/signup` with any email and password (8+ chars). Public registration **always** assigns `FAN` (server-enforced; passing `"role": "ADMIN"` is ignored).
+- **Admin Account (for `POST /api/matches/:id/simulate`):** No hardcoded credentials are stored in the repository. Configure via environment variables on startup:
+  - `ADMIN_BOOTSTRAP_NAME`
+  - `ADMIN_BOOTSTRAP_EMAIL`
+  - `ADMIN_BOOTSTRAP_PASSWORD` (min 8 chars)
+- **Local Dev Example:** Set your own values in `.env` (copied from `.env.example`), never commit `.env`.
+
+---
+
+## Local Setup
+
+### Option A — Docker Compose (Recommended)
+1. Copy `.env.example` to `.env` and replace the placeholder DB and JWT secrets (minimum 32 chars for `JWT_SECRET`).
+2. Start PostgreSQL, Spring Boot backend, and Nginx frontend:
    ```powershell
    docker compose up --build
    ```
+3. Open `http://localhost:3000`. Nginx proxies `/api/` and `/ws` to the backend.
+4. Stop with `docker compose down` (add `-v` to wipe the Postgres volume).
 
-3. Open `http://localhost:3000` (or `FRONTEND_PORT`). Nginx proxies `/api/` and `/ws` to the backend. PostgreSQL data persists in `postgres_data`.
-
-Set `GEMINI_API_KEY` in `.env` to enable Gemini-powered commentary, innings summaries, moderation, and Ask the Match. Without a key (or during provider outages), the app stays live with deterministic grounded commentary/summaries, grounded stat fallback answers, and local chat moderation rules.
-
----
-
-## API & WebSocket Contract
-
-| Method / Protocol | Endpoint | Auth | Notes |
-| --- | --- | --- | --- |
-| `GET` | `/api/health` | Public | `{ "status": "ok" }` |
-| `POST` | `/api/auth/signup` | Public | `{ email, password, name }` → `{ token, user }` (always `FAN`) + HttpOnly cookie |
-| `POST` | `/api/auth/login` | Public | `{ email, password }` → `{ token, user }` + HttpOnly cookie |
-| `POST` | `/api/auth/logout` | Public | Clears auth cookie |
-| `GET` | `/api/auth/me` | Auth | Current user profile |
-| `GET` | `/api/matches` | Public | Enriched live match summaries |
-| `GET` | `/api/matches/:id` | Public | Single match summary (includes `cycle`, `currentOverStarted`, `currentBatter`, `currentBowler`, target) |
-| `GET` | `/api/matches/:id/balls?since=<seq>` | Public | `{ "balls": [...] }` strictly after `seq` in ascending order |
-| `GET` | `/api/matches/:id/scorecard` | Public | Batting & bowling aggregates + extras breakdown |
-| `GET` | `/api/matches/:id/summaries` | Public | Completed innings 3-highlight summaries (`AI` or `FALLBACK`) |
-| `POST` | `/api/matches/:id/predictions` | Auth | `{ innings, over, bucket: "0-5" \| "6-10" \| "11+" }`; locked once over begins; one per user per over per cycle |
-| `GET` | `/api/matches/:id/predictions` | Auth | Current fan's prediction tickets & points for the active cycle |
-| `GET` | `/api/matches/:id/leaderboard` | Public | Exact hit = `10` pts, adjacent bucket = `3` pts |
-| `GET` | `/api/matches/:id/chat` | Auth | Recent 50 approved messages |
-| `POST` | `/api/matches/:id/chat` | Auth | `{ text }`; 5 msgs / 10s / user / match (`429`); moderation block (`422`) |
-| `POST` | `/api/matches/:id/ask` | Auth | `{ question }` → `{ answer }` strictly grounded in DB stats |
-| `POST` | `/api/matches/:id/simulate` | `ADMIN` | Records one simulated delivery |
-| `WS` | `/ws?matchId=<id>&since=<seq>` | Public | JSON events: `type: "ball"` (monotonic `seq`), `"commentary"`, `"chat"`, `"innings_summary"` |
+### Option B — Manual Dev Run
+- **Backend** (requires PostgreSQL running + `.env` variables exported):
+  ```powershell
+  mvn -f backend\pom.xml spring-boot:run
+  ```
+- **Frontend:**
+  ```powershell
+  npm --prefix frontend install
+  npm --prefix frontend run dev
+  ```
+- **Run Project Checks:**
+  ```powershell
+  mvn -B -f backend\pom.xml test
+  npm --prefix frontend run build
+  ```
 
 ---
 
-## Walkthrough Guide
+## Environment Variables (`.env.example`)
 
-### 1. How a reconnecting fan gets missed balls
-- Every ball is persisted in PostgreSQL with a per-match monotonically increasing `seq` enforced by `uk_balls_match_seq` and a pessimistic row lock (`findByIdForUpdate`) on the match.
-- On connect, `LiveBallHub` acquires `replayLock`, reads the current committed max sequence (`replayThrough`), registers the session at `min(since, replayThrough)`, and replays `(replayAfter, replayThrough]` in ascending order **before** any live broadcast can run.
-- Live events use `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`, so uncommitted deliveries never leak, and `sendBall` skips any `ball.seq() <= subscription.lastSequence()`, preventing duplicate delivery during replay/live overlap.
+See [.env.example](.env.example) for the full template:
+- Database: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`
+- Security: `JWT_SECRET` (≥32 bytes), `JWT_EXPIRATION_MS`, `COOKIE_NAME`, `COOKIE_SECURE`, `COOKIE_SAME_SITE`, `ALLOWED_ORIGINS`
+- Admin bootstrap: `ADMIN_BOOTSTRAP_NAME`, `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD`
+- AI: `GEMINI_API_KEY` (optional — enables live Gemini calls; safe grounded fallbacks stay active without it), `GEMINI_MODEL` (default `gemini-2.5-flash`)
+- Frontend: `VITE_API_BASE_URL`, `VITE_WS_BASE_URL` (leave empty for local proxy)
 
-### 2. How we stop the AI from inventing stats
-- `BallCommentaryService` runs `@Async` after commit using only persisted ball data (`batterName`, `bowlerName`, runs, extras, wicket, dismissal) — never blocking the live WebSocket feed.
-- `AskMatchService` computes exact match aggregates from persisted `balls` in PostgreSQL via `MatchStatsCalculator` (score, wickets, overs, run rate, fours, sixes, extras, per-batter & per-bowler stats, recent 12 balls).
-- System instructions treat both match data and user questions as untrusted data. Unsupported external topics (weather, toss, stadium, future predictions) are refused before calling Gemini.
-- Every numeric token in Gemini's answer is regex-checked against numbers present verbatim in the supplied match snapshot (`containsOnlyGroundedNumbers`). Any ungrounded number triggers a clean refusal.
-- If `GEMINI_API_KEY` is absent or unavailable, deterministic grounded templates answer core stat questions (top scorer, most wickets, run rate, boundaries, extras, score) strictly from DB data.
-
-### 3. What breaks first at 100,000 fans (and how to scale)
-1. **Single-node in-process `LiveBallHub`**: Holding 100k WebSocket sessions and looping synchronously inside `synchronized (replayLock)` hits JVM memory, file descriptor, and tail-latency limits first. **Fix:** Run multiple stateless WS gateway nodes behind an L7 load balancer and fan out committed ball/chat/summary events through **Redis Pub/Sub** (or Kafka/NATS).
-2. **PostgreSQL read amplification on reconnect storms**: If 50k fans reconnect simultaneously after a stadium dip, per-socket `findByMatchIdAndSeqGreaterThan...` queries will saturate DB connections. **Fix:** Serve hot replay windows `(seq - 200 .. seq)` from Redis sorted sets / ring buffers, add read replicas, and apply jittered exponential backoff on the client.
-3. **In-memory chat rate limiter & AI provider quotas**: `ChatService` stores rate-limit windows in process memory and calls Gemini synchronously per chat message. **Fix:** Move rate limits to Redis sliding-window Lua scripts and batch/cache moderation & commentary (with a bounded async executor + circuit breaker).
-4. **Synchronous `MatchController` scorecard aggregation**: Scanning all deliveries of an innings on every HTTP poll doesn't scale linearly. **Fix:** Maintain materialized batter/bowler rollups or cache the latest scorecard snapshot in Redis keyed by `(matchId, latestSeq)`.
+For cross-origin production deployments (Vercel + Render), set:
+- Render: `COOKIE_SECURE=true`, `COOKIE_SAME_SITE=None`, `ALLOWED_ORIGINS=https://krikbuzz-live-soumen13.vercel.app`
+- Vercel: `VITE_API_BASE_URL=https://krikbuzz-live-backend-7fst.onrender.com`, `VITE_WS_BASE_URL=wss://krikbuzz-live-backend-7fst.onrender.com`
 
 ---
 
-## Bonus Features Included
-- **Offline PWA Scorecard**: `manifest.webmanifest`, stitched leather-ball `icon.svg`, service worker (`public/sw.js`) app-shell caching, and automatic caching of the last public scoreboard snapshot (never stores JWT).
-- **Wicket Push Notifications**: Browser Notification API toggle + in-app crimson wicket banner on live dismissals (suppressed during initial replay).
-- **Voice "Ask the Match"**: Web Speech API microphone button inside Ask the Match with live listening state and quick-question pills.
-- **AI Innings Summaries (G2)**: Asynchronous 3-highlight innings reports persisted in `innings_summaries`, broadcast over WebSocket, and retrievable via `GET /api/matches/:id/summaries`.
+## Feature Status
+
+| Requirement | Status | Implementation |
+| --- | --- | --- |
+| **M1** Auth & roles (`FAN` / `ADMIN`) | ✅ Done | BCrypt + JWT (Bearer & HttpOnly cookie + in-memory header for strict Incognito), server-enforced `@PreAuthorize` / `SecurityFilterChain`. |
+| **M2** Sequenced live feed & scorecard | ✅ Done | Monotonic `seq` with `uk_balls_match_seq`, pessimistic match lock, legal-ball overs, CRR, batting & bowling scorecard, looping `demo` cycles. |
+| **M3** Realtime WS fan-out + replay | ✅ Done | `/ws?matchId=<id>&since=<seq>` replays `(since, replayThrough]` in order before live broadcasts; verified 50 concurrent live clients (`< 1s`). |
+| **M4** Predictions & leaderboard | ✅ Done | `0-5` / `6-10` / `11+`, locked at over start (including wides/no-balls at ball 0), unique per user/over/cycle, 10 / 3 pts scoring, personal ticket history. |
+| **M5** Fan chat, rate limit & moderation | ✅ Done | Realtime WS chat, 5 msgs / 10s / user / match (`HTTP 429`), Gemini moderation + local fallback (`HTTP 422`). |
+| **M6** Grounded AI commentary & Ask | ✅ Done | Async per-ball commentary never blocks live feed; Ask the Match answers top scorer/wickets/stats from DB, refuses external topics, verifies numbers verbatim. |
+| **M7** Product quality & mobile UX | ✅ Done | Pavilion Editorial responsive UI, sticky mobile bottom dock, loading/empty/error states, ARIA live regions, keyboard focus rings. |
+| **G1** Multi-instance Redis Pub/Sub | 📋 Planned | Documented architecture & migration path in `ARCHITECTURE.md` (single-node hub runs on Render free tier). |
+| **G2** AI innings summary (3 highlights) | ✅ Done | Persisted in `innings_summaries`, broadcast over WS (`type: "innings_summary"`), exposed via `GET /api/matches/:id/summaries`. |
+| **Bonus** Wicket push notifications | ✅ Done | Browser Notification API toggle + live crimson wicket banner (suppressed on initial replay). |
+| **Bonus** Offline PWA scorecard | ✅ Done | `manifest.webmanifest`, stitched leather-ball `icon.svg`, Service Worker (`sw.js`), public offline score snapshot. |
+| **Bonus** Voice "Ask the Match" | ✅ Done | Web Speech API microphone button + quick-question pills. |
 
 ---
 
-## Project Checks
+## Required API & WebSocket Contract
 
-```powershell
-mvn -f backend\pom.xml test
-npm --prefix frontend run build
-```
+| Endpoint | Auth | Response / Behavior |
+| --- | --- | --- |
+| `GET /api/health` | Public | `{ "status": "ok" }` |
+| `POST /api/auth/signup` | Public | `{ email, password, name }` → `201` `{ token, user }` |
+| `POST /api/auth/login` | Public | `{ email, password }` → `200` `{ token, user }` |
+| `GET /api/matches` | Public | Enriched live match summaries |
+| `GET /api/matches/:id/balls?since=<seq>` | Public | `{ "balls": [...] }` strictly after `seq` |
+| `WS /ws?matchId=<id>&since=<seq>` | Public | JSON frames with `"type": "ball"` and increasing integer `"seq"` (plus `"commentary"`, `"chat"`, `"innings_summary"`) |
+| `POST /api/matches/:id/predictions` | Auth | `{ innings, over, bucket }` (`0-5`, `6-10`, `11+`) |
+| `GET /api/matches/:id/leaderboard` | Public | Ranked fan leaderboard |
+| `POST /api/matches/:id/chat` | Auth | `{ text }` (`429` rate limit, `422` moderation block) |
+| `POST /api/matches/:id/ask` | Auth | `{ question }` → `{ "answer": "..." }` |
+| `POST /api/matches/:id/simulate` | `ADMIN` | Records one simulated delivery (`403` for `FAN`) |
 
-Backend tests use H2 in PostgreSQL compatibility mode with full Flyway migrations (`V1`–`V4`).
+Additional helpful endpoints: `GET /api/matches/:id`, `GET /api/matches/:id/scorecard`, `GET /api/matches/:id/summaries`, `GET /api/matches/:id/predictions`, `GET /api/matches/:id/chat`, `GET /api/auth/me`, `POST /api/auth/logout`.
+
+---
+
+## AI Usage Log
+
+This project uses AI in **two** places:
+
+1. **In-App Runtime AI (Google Gemini `gemini-2.5-flash`)**
+   - **Ball commentary**: async after DB commit, grounded strictly in persisted delivery fields, 60s circuit-breaker cooldown + factual fallback.
+   - **Ask the Match**: grounded in PostgreSQL aggregates (`MatchStatsCalculator`), numeric token verifier (`containsOnlyGroundedNumbers`), external topic refusal filter, and deterministic DB fallback.
+   - **Chat moderation**: local abuse keyword filter + Gemini `APPROVED`/`BLOCKED` classifier (returns HTTP `422` on block; degrades safely to local rules on provider error/429).
+   - **Innings summaries**: 3 concise factual highlights generated after innings end (`AI` or `FALLBACK` source recorded).
+   - `thinkingConfig: { thinkingBudget: 0 }` is sent on Gemini 2.5 requests so small token limits always return usable text rapidly.
+
+2. **Development Assistance**
+   - AI coding assistants (GitHub Copilot / Antigravity) were used during development to scaffold boilerplate, iterate on Flyway migrations, draft tests, refine the Pavilion Editorial UI, audit the live Render/Vercel deployment, and write documentation. Every change, security rule, and test suite was reviewed, compiled, and verified against live endpoints.

@@ -196,8 +196,10 @@ public class AskMatchService {
                 || normalizedQuestion.contains("leading scorer")) {
             MatchStatsCalculator.BatterStat top = agg.topScorer();
             if (top == null) return INSUFFICIENT_DATA_ANSWER;
-            return "%s is the top scorer with %d runs off %d balls (%d fours, %d sixes).".formatted(
-                    top.name(), top.runs(), top.ballsFaced(), top.fours(), top.sixes()
+            return "%s is the top scorer with %d runs off %d balls (%d four%s, %d six%s).".formatted(
+                    top.name(), top.runs(), top.ballsFaced(),
+                    top.fours(), top.fours() == 1 ? "" : "s",
+                    top.sixes(), top.sixes() == 1 ? "" : "es"
             );
         }
         if (normalizedQuestion.contains("most wickets")
